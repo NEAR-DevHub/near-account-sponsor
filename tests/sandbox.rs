@@ -140,6 +140,41 @@ impl Env {
     }
 }
 
+/// NEAR Signer's quantum-safe account 1 of the public BIP-39 test phrase;
+/// the same vector as the unit tests.
+const ML_DSA_65_KEY: &str = "ml-dsa-65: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";
+const ML_DSA_65_HANDLE: &str = "ml-dsa-65-hash:9JyMs3goGhjU99PmkpbPrz4Y9hDLrZ5mVEcYpQjjSXT1";
+const ML_DSA_65_ACCOUNT: &str = "0u93dqa2195458tvcqrytek0769bzh748ky9ej02ctp52zm628c8wg";
+
+/// Access keys of an account as the RPC shows them (`ml-dsa-65-hash:…` for
+/// ML-DSA-65), read as JSON: near-workspaces can't list ML-DSA-65 keys, whose
+/// full public key the chain doesn't store.
+async fn access_keys(env: &Env, account_id: &AccountId) -> anyhow::Result<Vec<String>> {
+    let response: serde_json::Value = reqwest::Client::new()
+        .post(env.worker.rpc_addr())
+        .json(&json!({
+            "jsonrpc": "2.0",
+            "id": 0,
+            "method": "query",
+            "params": {
+                "request_type": "view_access_key_list",
+                "finality": "optimistic",
+                "account_id": account_id,
+            },
+        }))
+        .send()
+        .await?
+        .json()
+        .await?;
+    let keys = response["result"]["keys"]
+        .as_array()
+        .ok_or_else(|| anyhow::anyhow!("no access key list in {response}"))?;
+    Ok(keys
+        .iter()
+        .map(|k| k["public_key"].as_str().unwrap_or_default().to_string())
+        .collect())
+}
+
 fn random_ed25519() -> (String, String) {
     let pk = SecretKey::from_random(KeyType::ED25519).public_key();
     let pk_str = pk.to_string();
@@ -205,20 +240,25 @@ async fn creates_all_four_kinds_through_the_public_key() -> anyhow::Result<()> {
         ContractState::GlobalAccountId(env.registrar.id().clone())
     );
 
-    // Universal (NEP-655), key-only: 0u… account controlled by an access key.
-    let (pk, _) = random_ed25519();
-    let raw = UniversalStateInit::V1(
-        UniversalStateInitV1::default().with_access_key(pk.parse::<near_sdk::PublicKey>().unwrap()),
-    )
-    .to_raw();
-    let universal: AccountId = raw.try_derive_account_id().unwrap().as_str().parse()?;
+    // Universal (NEP-655), key-only: the ML-DSA-65 implicit 0u… account,
+    // controlled by its one ml-dsa-65-hash access key.
+    let account: serde_json::Value = env
+        .sponsor
+        .view(env.sponsor.id(), "ml_dsa_65_account")
+        .args_json(json!({ "public_key": ML_DSA_65_KEY }))
+        .await?
+        .json()?;
+    assert_eq!(account["account_id"], ML_DSA_65_ACCOUNT);
+    assert_eq!(account["access_key"], ML_DSA_65_HANDLE);
+    let universal: AccountId = ML_DSA_65_ACCOUNT.parse()?;
     let result = env
-        .call("create_universal_account", json!({ "state_init": raw }))
+        .call(
+            "create_universal_account",
+            json!({ "state_init": account["state_init"] }),
+        )
         .await?;
     assert!(result.is_success(), "{:?}", result.into_result());
-    let keys = env.worker.view_access_keys(&universal).await?;
-    assert_eq!(keys.len(), 1);
-    assert_eq!(keys[0].public_key.to_string(), pk);
+    assert_eq!(access_keys(&env, &universal).await?, vec![ML_DSA_65_HANDLE]);
 
     // Universal with the allowlisted code.
     let raw =
@@ -446,5 +486,91 @@ async fn other_accounts_cannot_use_the_sponsor() -> anyhow::Result<()> {
         &result,
         "Only callable with the sponsor account's own access keys",
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn ml_dsa_65_implicit_accounts() -> anyhow::Result<()> {
+    let env = setup(10).await?;
+    let account: AccountId = ML_DSA_65_ACCOUNT.parse()?;
+
+    // Through create_implicit_account, the method the deployed public key
+    // already allows: the id must be the key's own 0u… account.
+    let other: AccountId = "0u0000000000000000000000000000000000000000000000000000".parse()?;
+    let result = env
+        .call(
+            "create_implicit_account",
+            json!({ "account_id": other, "public_key": ML_DSA_65_HANDLE }),
+        )
+        .await?;
+    assert_failure(&result, "is not the ML-DSA-65 implicit account of this key");
+    let result = env
+        .call("create_implicit_account", json!({ "account_id": account }))
+        .await?;
+    assert_failure(&result, "needs its public_key");
+
+    // The handle (about 10 TGas in all), with the 50 TGas NEAR Signer's
+    // executor attaches.
+    let result = env
+        .public
+        .call(env.sponsor.id(), "create_implicit_account")
+        .args_json(json!({ "account_id": account, "public_key": ML_DSA_65_HANDLE }))
+        .gas(Gas::from_tgas(50))
+        .transact()
+        .await?;
+    assert!(result.is_success(), "{:?}", result.into_result());
+    assert_eq!(access_keys(&env, &account).await?, vec![ML_DSA_65_HANDLE]);
+    let view = env.worker.view_account(&account).await?;
+    assert_eq!(view.balance, NearToken::from_yoctonear(0));
+
+    // Again (an existing account), with the full key (about 65 TGas: decoding
+    // its base58 is the cost): succeeds and changes nothing.
+    let result = env
+        .call(
+            "create_implicit_account",
+            json!({ "account_id": account, "public_key": ML_DSA_65_KEY }),
+        )
+        .await?;
+    assert!(result.is_success(), "{:?}", result.into_result());
+    assert_eq!(access_keys(&env, &account).await?, vec![ML_DSA_65_HANDLE]);
+
+    // Other key-only universal accounts are refused.
+    let (pk, _) = random_ed25519();
+    let raw = UniversalStateInit::V1(
+        UniversalStateInitV1::default().with_access_key(pk.parse::<near_sdk::PublicKey>().unwrap()),
+    )
+    .to_raw();
+    let result = env
+        .call("create_universal_account", json!({ "state_init": raw }))
+        .await?;
+    assert_failure(&result, "must be an ML-DSA-65 implicit account");
+    Ok(())
+}
+
+/// Someone sent NEAR to the 0u… id first (as NEP-655 allows): the account
+/// exists without keys. The sponsor's state init then activates it, keeping
+/// the deposit.
+#[tokio::test]
+async fn ml_dsa_65_implicit_account_funded_first() -> anyhow::Result<()> {
+    let env = setup(10).await?;
+    let account: AccountId = ML_DSA_65_ACCOUNT.parse()?;
+    env.worker
+        .root_account()?
+        .transfer_near(&account, NearToken::from_millinear(100))
+        .await?
+        .into_result()?;
+    assert!(env.exists(&account).await);
+    assert!(access_keys(&env, &account).await?.is_empty());
+
+    let result = env
+        .call(
+            "create_implicit_account",
+            json!({ "account_id": account, "public_key": ML_DSA_65_HANDLE }),
+        )
+        .await?;
+    assert!(result.is_success(), "{:?}", result.into_result());
+    assert_eq!(access_keys(&env, &account).await?, vec![ML_DSA_65_HANDLE]);
+    let view = env.worker.view_account(&account).await?;
+    assert_eq!(view.balance, NearToken::from_millinear(100));
     Ok(())
 }

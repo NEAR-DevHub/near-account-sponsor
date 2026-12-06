@@ -15,7 +15,8 @@
 //! by the access key's allowance), and to the number of accounts and relays,
 //! which rate limits cap. Deterministic and universal accounts — including
 //! every relay target — may only run contract code from an owner-managed
-//! allowlist.
+//! allowlist. The only universal accounts without code it creates are
+//! ML-DSA-65 implicit accounts: one `ml-dsa-65-hash:` access key, no data.
 //!
 //! The public methods only accept calls signed with the sponsor's own access
 //! keys (predecessor = this account), so nobody can use the sponsor from
@@ -27,7 +28,9 @@
 
 use near_sdk::json_types::{Base64VecU8, U64};
 use near_sdk::state_init::StateInit;
-use near_sdk::universal_state_init::{RawStateInit, UniversalStateInit};
+use near_sdk::universal_state_init::{
+    PublicKeyHandle, RawStateInit, UniversalStateInit, UniversalStateInitV1,
+};
 use near_sdk::{
     assert_one_yocto, env, near, require, serde_json, AccountId, Gas, GasWeight, GlobalContractId,
     NearToken, PanicOnDefault, Promise, PublicKey,
@@ -107,6 +110,18 @@ pub enum WalletStateInit {
     Universal(RawStateInit),
 }
 
+/// An ML-DSA-65 implicit account, as returned by [`Contract::ml_dsa_65_account`].
+#[near(serializers = [json])]
+pub struct MlDsa65Account {
+    /// The `0u…` account id.
+    pub account_id: AccountId,
+    /// Its only access key, as the chain shows it (`ml-dsa-65-hash:<base58>`).
+    pub access_key: PublicKeyHandle,
+    /// The borsh `UniversalStateInit` (base64 in JSON) to pass to
+    /// [`Contract::create_universal_account`].
+    pub state_init: RawStateInit,
+}
+
 /// Configuration and rate-limit state, as returned by [`Contract::get_config`].
 #[near(serializers = [json])]
 pub struct Config {
@@ -182,8 +197,36 @@ impl Contract {
     /// Creates a NEAR-implicit (64 hex) or ETH-implicit (`0x` + 40 hex)
     /// account by sending it 0 NEAR. The account is controlled by the key
     /// (or Ethereum address) its id is derived from.
-    pub fn create_implicit_account(&mut self, account_id: AccountId) -> Promise {
+    ///
+    /// With `public_key` (an `ml-dsa-65:` key or its `ml-dsa-65-hash:`
+    /// handle), creates that key's ML-DSA-65 implicit account instead: the
+    /// NEP-655 universal account whose only access key it is. `account_id`
+    /// must be its `0u…` id (see [`Contract::ml_dsa_65_account`]). This keeps
+    /// the public key's method list unchanged for post-quantum accounts.
+    pub fn create_implicit_account(
+        &mut self,
+        account_id: AccountId,
+        public_key: Option<String>,
+    ) -> Promise {
         require_own_key();
+        if let Some(public_key) = public_key {
+            let account = self.ml_dsa_65_account(public_key);
+            require!(
+                account.account_id == account_id,
+                format!(
+                    "{account_id} is not the ML-DSA-65 implicit account of this key ({})",
+                    account.account_id
+                )
+            );
+            self.take_account();
+            emit("account_requested", "universal", &account_id);
+            return Promise::new(account_id)
+                .universal_state_init(account.state_init, NearToken::from_yoctonear(0));
+        }
+        require!(
+            !account_id.as_str().starts_with("0u"),
+            "An ML-DSA-65 implicit (0u…) account needs its public_key"
+        );
         require!(
             is_implicit(&account_id),
             "Expected a NEAR-implicit (64 hex) or ETH-implicit (0x + 40 hex) account id"
@@ -205,17 +248,19 @@ impl Contract {
 
     /// Creates the NEP-655 universal (`0u…`) account for the borsh
     /// `state_init` (base64 in JSON), forwarded byte for byte (no deposit).
-    /// A key-only account (no code) is allowed; contract code must be on the
-    /// allowlist. An account with neither code nor keys is refused, as nobody
-    /// could ever control it.
+    /// Either its contract code is on the allowlist, or it is an ML-DSA-65
+    /// implicit account: no code, no data and exactly one access key, an
+    /// `ml-dsa-65-hash:` handle (see [`Contract::ml_dsa_65_account`]). Any
+    /// other universal state init is refused.
     pub fn create_universal_account(&mut self, state_init: RawStateInit) -> Promise {
         require_own_key();
         let (account_id, decoded) = decode_universal(&state_init);
         match decoded.code() {
             Some(code) => self.require_allowed_code(code),
             None => require!(
-                !decoded.access_keys().is_empty(),
-                "A universal account needs contract code or at least one access key"
+                is_ml_dsa_65_implicit(&decoded),
+                "A universal account without code must be an ML-DSA-65 implicit account: \
+                 exactly one ml-dsa-65-hash access key and no data"
             ),
         }
         self.take_account();
@@ -278,6 +323,22 @@ impl Contract {
     }
 
     // ─── Views ──────────────────────────────────────────────────────────────
+
+    /// The ML-DSA-65 implicit account of `public_key`: a full `ml-dsa-65:`
+    /// key (1952 bytes) or its `ml-dsa-65-hash:` handle. Returns the `0u…` id,
+    /// the access key as the chain shows it, and the state init to pass to
+    /// [`Contract::create_universal_account`].
+    pub fn ml_dsa_65_account(&self, public_key: String) -> MlDsa65Account {
+        let access_key = parse_ml_dsa_65_handle(&public_key);
+        let state_init = UniversalStateInit::V1(
+            UniversalStateInitV1::default().with_access_key(access_key.clone()),
+        );
+        MlDsa65Account {
+            account_id: state_init.derive_account_id(),
+            access_key,
+            state_init: state_init.to_raw(),
+        }
+    }
 
     pub fn get_config(&self) -> Config {
         Config {
@@ -407,6 +468,37 @@ fn decode_universal(state_init: &RawStateInit) -> (AccountId, UniversalStateInit
     let decoded = UniversalStateInit::try_from(state_init)
         .unwrap_or_else(|_| env::panic_str("Invalid universal state init"));
     (account_id, decoded)
+}
+
+/// No code, no data, and exactly one access key, an ML-DSA-65 handle: the
+/// universal account NEP-655 derives from a single ML-DSA-65 key.
+fn is_ml_dsa_65_implicit(state_init: &UniversalStateInit) -> bool {
+    let keys = state_init.access_keys();
+    state_init.code().is_none()
+        && state_init.data().is_empty()
+        && keys.len() == 1
+        && keys
+            .iter()
+            .all(|key| matches!(key, PublicKeyHandle::MLDSA65Hash(_)))
+}
+
+/// An `ml-dsa-65:` public key (hashed into its handle) or an
+/// `ml-dsa-65-hash:` handle; any other key type is refused.
+fn parse_ml_dsa_65_handle(text: &str) -> PublicKeyHandle {
+    let handle = if text.starts_with("ml-dsa-65:") {
+        let key: PublicKey = text
+            .parse()
+            .unwrap_or_else(|_| env::panic_str("Invalid ml-dsa-65 public key"));
+        PublicKeyHandle::from(&key)
+    } else {
+        text.parse()
+            .unwrap_or_else(|_| env::panic_str("Invalid ml-dsa-65-hash public key handle"))
+    };
+    require!(
+        matches!(handle, PublicKeyHandle::MLDSA65Hash(_)),
+        "Expected an ml-dsa-65 public key or ml-dsa-65-hash handle"
+    );
+    handle
 }
 
 fn is_lower_hex(s: &str) -> bool {

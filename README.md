@@ -13,10 +13,37 @@ listed below, and all of it is bounded.
 | --- | --- | --- |
 | `create_named_account(account_id, public_key)` | `<name>.near` with `public_key` as full-access key | calls `near.create_account({ new_account_id, new_public_key })` with no deposit (as in [this mainnet tx](https://nearblocks.io/txns/APy8xaF1LM5pbZD3ny6takYwMCDnPCs3BGzvhXwjrkwm)) |
 | `create_implicit_account(account_id)` | NEAR-implicit (64 hex) or ETH-implicit (`0x` + 40 hex) | `Transfer` of 0 NEAR |
+| `create_implicit_account(account_id, public_key)` | ML-DSA-65 implicit account `0u…` of an `ml-dsa-65:` key or `ml-dsa-65-hash:` handle | `UniversalStateInit` action with the key as its only access key, no deposit |
 | `create_deterministic_account(state_init)` | NEP-616 deterministic account `0s…` | `DeterministicStateInit` action, no deposit |
 | `create_universal_account(state_init)` | NEP-655 universal account `0u…` | `UniversalStateInit` action with the given bytes, no deposit |
 
-All four return the promise, so a failed creation fails the transaction.
+All of them return the promise, so a failed creation fails the transaction.
+
+### ML-DSA-65 implicit accounts
+
+An ML-DSA-65 key's own account is the NEP-655 universal account whose state
+init has no code, no data and that key as its only access key:
+
+```
+handle     = SHA3-256("near:ml-dsa-65-pubkey-hash:v1" || raw_public_key)   # 1952-byte key
+state_init = borsh(UniversalStateInit::V1 { code: None, data: {}, access_keys: {MlDsa65(handle)} })
+           = 00 | 00 | 00000000 | 01000000 | 03 | handle                     # 43 bytes
+account_id = "0u" + crockford_base32_lowercase(SHA3-256(state_init))        # 54 chars
+```
+
+The access key shows up on-chain as `ml-dsa-65-hash:<base58(handle)>`. The
+view `ml_dsa_65_account({"public_key": "ml-dsa-65:…" | "ml-dsa-65-hash:…"})`
+returns `{account_id, access_key, state_init}`.
+
+`create_implicit_account` with `public_key` creates it: `account_id` must be
+that key's `0u…` id. Pass the `ml-dsa-65-hash:` handle: the call then burns
+about 10 TGas, while the full `ml-dsa-65:` key costs about 65 TGas (decoding
+its 2,600 base58 characters), so attach 100 TGas for that form. This goes through the method the public key already
+allows, so post-quantum accounts need no change to its method list.
+`create_universal_account` with the same state init does the same. An account
+that already received a deposit at its `0u…` id (and so exists without keys)
+is activated the same way and keeps its balance; on an active account the
+call changes nothing.
 
 ### Relaying `w_execute_signed`
 
@@ -55,8 +82,10 @@ sponsor account with 0 deposit, which a relayer then submits.
 - **Named accounts** must be direct sub-accounts of the registrar
   (`alice.near`, not `team.alice.near` or `alice.tg`).
 - **Code allowlist.** Deterministic accounts, and universal accounts with code,
-  may only use global contracts on an owner-managed allowlist. Key-only
-  universal accounts are allowed; ones with neither code nor keys are refused.
+  may only use global contracts on an owner-managed allowlist. The only
+  universal accounts without code are ML-DSA-65 implicit accounts (exactly
+  one `ml-dsa-65-hash:` key, no data); any other key-only state init is
+  refused (ed25519 keys have NEAR-implicit accounts).
 - **Rate limits.** Per `window_secs`: at most `max_accounts_per_window`
   accounts (all kinds together) and, separately, at most
   `max_relays_per_window` relays.
@@ -91,6 +120,9 @@ Sign a transaction from `helper.trezu.near` with the public key, receiver
 
 // create_implicit_account
 { "account_id": "4a1f…(64 hex)" }
+
+// create_implicit_account, ML-DSA-65: the key's 0u… id and the key (or its handle)
+{ "account_id": "0u…(54 chars)", "public_key": "ml-dsa-65-hash:…" }
 
 // create_deterministic_account — StateInit JSON; data keys/values base64
 { "state_init": { "V1": { "code": { "account_id": "eip712-wallet-contract.trezu.near" }, "data": { "": "<base64 wallet state>" } } } }
@@ -165,7 +197,8 @@ already have, set `NEAR_SANDBOX_BIN_PATH`. The macOS build links Homebrew's
 that runs the binary with `DYLD_LIBRARY_PATH=/usr/lib`.
 
 The sandbox tests call the contract through a function-call key, create all
-four kinds of accounts, relay `w_execute_signed` to new and existing
+four kinds of accounts (and ML-DSA-65 implicit accounts, new and funded
+first, checking the `ml-dsa-65-hash:` key the chain lists), relay `w_execute_signed` to new and existing
 deterministic and universal wallets (checking that a repeated state init keeps
 the wallet's storage), and check the refusals: deeper named accounts, codes
 not on the allowlist (for creation and relays), calls from other accounts,

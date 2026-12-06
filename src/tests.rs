@@ -79,22 +79,22 @@ fn named_account_other_top_level_refused() {
 #[test]
 fn implicit_accounts_accepted() {
     let mut c = setup(10);
-    let _ = c.create_implicit_account("11".repeat(32).parse().unwrap());
-    let _ = c.create_implicit_account(format!("0x{}", "ab".repeat(20)).parse().unwrap());
+    let _ = c.create_implicit_account("11".repeat(32).parse().unwrap(), None);
+    let _ = c.create_implicit_account(format!("0x{}", "ab".repeat(20)).parse().unwrap(), None);
 }
 
 #[test]
 #[should_panic(expected = "Expected a NEAR-implicit")]
 fn implicit_refuses_named() {
     let mut c = setup(10);
-    let _ = c.create_implicit_account("alice.near".parse().unwrap());
+    let _ = c.create_implicit_account("alice.near".parse().unwrap(), None);
 }
 
 #[test]
 #[should_panic(expected = "Expected a NEAR-implicit")]
 fn implicit_refuses_deterministic() {
     let mut c = setup(10);
-    let _ = c.create_implicit_account(format!("0s{}", "ab".repeat(20)).parse().unwrap());
+    let _ = c.create_implicit_account(format!("0s{}", "ab".repeat(20)).parse().unwrap(), None);
 }
 
 // ─── Deterministic (NEP-616) ────────────────────────────────────────────────
@@ -123,14 +123,111 @@ fn universal(v1: UniversalStateInitV1) -> RawStateInit {
     UniversalStateInit::V1(v1).to_raw()
 }
 
+/// NEAR Signer's quantum-safe account 1 of the public BIP-39 test phrase
+/// (NEP-649, `m/44'/397'/0'/0'/1'`). Handle, state init and `0u` id computed
+/// independently (Python hashlib, and near-signer's `borsh.mjs`).
+const ML_DSA_65_KEY: &str = "ml-dsa-65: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";
+const ML_DSA_65_HANDLE: &str = "ml-dsa-65-hash:9JyMs3goGhjU99PmkpbPrz4Y9hDLrZ5mVEcYpQjjSXT1";
+const ML_DSA_65_STATE_INIT: &str = "AAAAAAAAAQAAAAN7eBhkri+H1eOQz+8P/W+D6Jo5q1lVj0v3VTfAB4yNJA==";
+const ML_DSA_65_ACCOUNT: &str = "0u93dqa2195458tvcqrytek0769bzh748ky9ej02ctp52zm628c8wg";
+
+fn ml_dsa_65_handle() -> PublicKeyHandle {
+    ML_DSA_65_HANDLE.parse().unwrap()
+}
+
+fn ml_dsa_65_state_init() -> RawStateInit {
+    serde_json::from_value(serde_json::json!(ML_DSA_65_STATE_INIT)).unwrap()
+}
+
 #[test]
-fn universal_key_only() {
+fn ml_dsa_65_account_matches_the_formula() {
+    let c = setup(10);
+    for key in [ML_DSA_65_KEY, ML_DSA_65_HANDLE] {
+        let account = c.ml_dsa_65_account(key.to_string());
+        assert_eq!(account.account_id.as_str(), ML_DSA_65_ACCOUNT);
+        assert_eq!(account.access_key.to_string(), ML_DSA_65_HANDLE);
+        assert_eq!(account.state_init, ml_dsa_65_state_init());
+    }
+    // 00 | 00 | 00000000 | 01000000 | 03 | handle
+    let raw = ml_dsa_65_state_init().0;
+    assert_eq!(raw.len(), 43);
+    assert_eq!(&raw[..11], &[0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 3]);
+    assert_eq!(&raw[11..], ml_dsa_65_handle().key_data());
+    assert_eq!(
+        universal(UniversalStateInitV1::default().with_access_key(ml_dsa_65_handle())),
+        ml_dsa_65_state_init()
+    );
+}
+
+#[test]
+#[should_panic(expected = "Expected an ml-dsa-65 public key or ml-dsa-65-hash handle")]
+fn ml_dsa_65_account_refuses_other_keys() {
+    let c = setup(10);
+    let _ = c.ml_dsa_65_account(ED25519_KEY.to_string());
+}
+
+#[test]
+#[should_panic(expected = "Invalid ml-dsa-65 public key")]
+fn ml_dsa_65_account_refuses_a_truncated_key() {
+    let c = setup(10);
+    let _ = c.ml_dsa_65_account(ML_DSA_65_KEY[..ML_DSA_65_KEY.len() - 4].to_string());
+}
+
+#[test]
+fn universal_ml_dsa_65_implicit() {
     let mut c = setup(10);
-    let raw = universal(UniversalStateInitV1::default().with_access_key(key()));
-    let expected = raw.try_derive_account_id().unwrap();
-    assert!(expected.as_str().starts_with("0u"));
-    let _ = c.create_universal_account(raw);
-    assert!(get_logs()[0].contains(&format!(r#""account_id":"{expected}""#)));
+    let _ = c.create_universal_account(ml_dsa_65_state_init());
+    assert_eq!(
+        get_logs(),
+        vec![format!(
+            r#"EVENT_JSON:{{"standard":"account_sponsor","version":"1.0.0","event":"account_requested","data":[{{"kind":"universal","account_id":"{ML_DSA_65_ACCOUNT}"}}]}}"#
+        )]
+    );
+}
+
+#[test]
+#[should_panic(expected = "must be an ML-DSA-65 implicit account")]
+fn universal_refuses_ed25519_key_only() {
+    let mut c = setup(10);
+    let _ = c.create_universal_account(universal(
+        UniversalStateInitV1::default().with_access_key(key()),
+    ));
+}
+
+#[test]
+#[should_panic(expected = "must be an ML-DSA-65 implicit account")]
+fn universal_refuses_ml_dsa_65_with_data() {
+    let mut c = setup(10);
+    let _ = c.create_universal_account(universal(
+        UniversalStateInitV1::default()
+            .with_access_key(ml_dsa_65_handle())
+            .with_data_entry(b"k".to_vec(), b"v".to_vec()),
+    ));
+}
+
+#[test]
+#[should_panic(expected = "must be an ML-DSA-65 implicit account")]
+fn universal_refuses_two_ml_dsa_65_keys() {
+    let other: PublicKeyHandle = "ml-dsa-65-hash:11111111111111111111111111111111"
+        .parse()
+        .unwrap();
+    let mut c = setup(10);
+    let _ = c.create_universal_account(universal(
+        UniversalStateInitV1::default()
+            .with_access_key(ml_dsa_65_handle())
+            .with_access_key(other),
+    ));
+}
+
+#[test]
+#[should_panic(expected = "must be an ML-DSA-65 implicit account")]
+fn universal_refuses_ml_dsa_65_with_another_key() {
+    let mut c = setup(10);
+    let _ = c.create_universal_account(universal(
+        UniversalStateInitV1::default()
+            .with_access_key(ml_dsa_65_handle())
+            .with_access_key(key()),
+    ));
 }
 
 #[test]
@@ -153,7 +250,7 @@ fn universal_refuses_unknown_code() {
 }
 
 #[test]
-#[should_panic(expected = "needs contract code or at least one access key")]
+#[should_panic(expected = "must be an ML-DSA-65 implicit account")]
 fn universal_refuses_uncontrollable_account() {
     let mut c = setup(10);
     let _ = c.create_universal_account(universal(UniversalStateInitV1::default()));
@@ -163,7 +260,7 @@ fn universal_refuses_uncontrollable_account() {
 #[should_panic(expected = "Invalid universal state init")]
 fn universal_refuses_trailing_bytes() {
     let mut c = setup(10);
-    let mut raw = universal(UniversalStateInitV1::default().with_access_key(key()));
+    let mut raw = ml_dsa_65_state_init();
     raw.0.push(0);
     let _ = c.create_universal_account(raw);
 }
@@ -174,20 +271,20 @@ fn universal_refuses_trailing_bytes() {
 #[should_panic(expected = "Too many accounts created recently")]
 fn rate_limit_applies_across_kinds() {
     let mut c = setup(2);
-    let _ = c.create_implicit_account("11".repeat(32).parse().unwrap());
+    let _ = c.create_implicit_account("11".repeat(32).parse().unwrap(), None);
     let _ = c.create_named_account("alice.near".parse().unwrap(), key());
-    let _ = c.create_implicit_account("22".repeat(32).parse().unwrap());
+    let _ = c.create_implicit_account("22".repeat(32).parse().unwrap(), None);
 }
 
 #[test]
 fn rate_limit_resets_after_window() {
     let mut c = setup(1);
-    let _ = c.create_implicit_account("11".repeat(32).parse().unwrap());
+    let _ = c.create_implicit_account("11".repeat(32).parse().unwrap(), None);
     assert_eq!(c.get_config().remaining_accounts_in_window, 0);
 
     testing_env!(context(1_000 + 60 * 1_000_000_000).build());
     assert_eq!(c.get_config().remaining_accounts_in_window, 1);
-    let _ = c.create_implicit_account("22".repeat(32).parse().unwrap());
+    let _ = c.create_implicit_account("22".repeat(32).parse().unwrap(), None);
     assert_eq!(c.get_config().remaining_accounts_in_window, 0);
 }
 
@@ -342,9 +439,10 @@ fn relay_refuses_unallowlisted_universal_code() {
 #[should_panic(expected = "needs contract code")]
 fn relay_refuses_key_only_universal_init() {
     let mut c = setup(10);
-    let raw =
-        UniversalStateInit::V1(UniversalStateInitV1::default().with_access_key(key())).to_raw();
-    let _ = c.relay_execute_signed(WalletStateInit::Universal(raw), relay_args());
+    let _ = c.relay_execute_signed(
+        WalletStateInit::Universal(ml_dsa_65_state_init()),
+        relay_args(),
+    );
 }
 
 #[test]
@@ -384,7 +482,7 @@ fn as_outsider() {
 fn outsider_cannot_create_accounts() {
     let mut c = setup(10);
     as_outsider();
-    let _ = c.create_implicit_account("11".repeat(32).parse().unwrap());
+    let _ = c.create_implicit_account("11".repeat(32).parse().unwrap(), None);
 }
 
 #[test]
@@ -446,4 +544,67 @@ fn admin_changes_are_logged() {
         "{logs:?}"
     );
     assert!(logs[1].contains(r#""event":"rate_limits_set""#), "{logs:?}");
+}
+
+// ─── ML-DSA-65 implicit accounts through create_implicit_account ────────────
+
+#[test]
+fn implicit_ml_dsa_65_account_with_its_key() {
+    for key in [ML_DSA_65_KEY, ML_DSA_65_HANDLE] {
+        let mut c = setup(10);
+        let _ =
+            c.create_implicit_account(ML_DSA_65_ACCOUNT.parse().unwrap(), Some(key.to_string()));
+        assert_eq!(
+            get_logs(),
+            vec![format!(
+                r#"EVENT_JSON:{{"standard":"account_sponsor","version":"1.0.0","event":"account_requested","data":[{{"kind":"universal","account_id":"{ML_DSA_65_ACCOUNT}"}}]}}"#
+            )]
+        );
+    }
+}
+
+#[test]
+#[should_panic(expected = "is not the ML-DSA-65 implicit account of this key")]
+fn implicit_ml_dsa_65_account_must_match_the_key() {
+    let mut c = setup(10);
+    let other = c.ml_dsa_65_account("ml-dsa-65-hash:11111111111111111111111111111111".to_string());
+    let _ = c.create_implicit_account(other.account_id, Some(ML_DSA_65_HANDLE.to_string()));
+}
+
+#[test]
+#[should_panic(expected = "is not the ML-DSA-65 implicit account of this key")]
+fn implicit_key_cannot_turn_a_hex_id_into_another_account() {
+    let mut c = setup(10);
+    let _ = c.create_implicit_account(
+        "11".repeat(32).parse().unwrap(),
+        Some(ML_DSA_65_HANDLE.to_string()),
+    );
+}
+
+#[test]
+#[should_panic(expected = "Expected an ml-dsa-65 public key or ml-dsa-65-hash handle")]
+fn implicit_public_key_must_be_ml_dsa_65() {
+    let mut c = setup(10);
+    let _ = c.create_implicit_account(
+        "11".repeat(32).parse().unwrap(),
+        Some(ED25519_KEY.to_string()),
+    );
+}
+
+#[test]
+#[should_panic(expected = "needs its public_key")]
+fn implicit_0u_account_needs_its_key() {
+    let mut c = setup(10);
+    let _ = c.create_implicit_account(ML_DSA_65_ACCOUNT.parse().unwrap(), None);
+}
+
+#[test]
+#[should_panic(expected = "Too many accounts created recently")]
+fn implicit_ml_dsa_65_counts_against_the_rate_limit() {
+    let mut c = setup(1);
+    let _ = c.create_implicit_account("11".repeat(32).parse().unwrap(), None);
+    let _ = c.create_implicit_account(
+        ML_DSA_65_ACCOUNT.parse().unwrap(),
+        Some(ML_DSA_65_HANDLE.to_string()),
+    );
 }
