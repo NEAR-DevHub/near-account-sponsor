@@ -142,12 +142,10 @@ fn ml_dsa_65_state_init() -> RawStateInit {
 #[test]
 fn ml_dsa_65_account_matches_the_formula() {
     let c = setup(10);
-    for key in [ML_DSA_65_KEY, ML_DSA_65_HANDLE] {
-        let account = c.ml_dsa_65_account(key.to_string());
-        assert_eq!(account.account_id.as_str(), ML_DSA_65_ACCOUNT);
-        assert_eq!(account.access_key.to_string(), ML_DSA_65_HANDLE);
-        assert_eq!(account.state_init, ml_dsa_65_state_init());
-    }
+    let account = c.ml_dsa_65_account(ML_DSA_65_KEY.parse().unwrap());
+    assert_eq!(account.account_id.as_str(), ML_DSA_65_ACCOUNT);
+    assert_eq!(account.access_key.to_string(), ML_DSA_65_HANDLE);
+    assert_eq!(account.state_init, ml_dsa_65_state_init());
     // 00 | 00 | 00000000 | 01000000 | 03 | handle
     let raw = ml_dsa_65_state_init().0;
     assert_eq!(raw.len(), 43);
@@ -160,17 +158,10 @@ fn ml_dsa_65_account_matches_the_formula() {
 }
 
 #[test]
-#[should_panic(expected = "Expected an ml-dsa-65 public key or ml-dsa-65-hash handle")]
+#[should_panic(expected = "Expected an ml-dsa-65 public key")]
 fn ml_dsa_65_account_refuses_other_keys() {
     let c = setup(10);
-    let _ = c.ml_dsa_65_account(ED25519_KEY.to_string());
-}
-
-#[test]
-#[should_panic(expected = "Invalid ml-dsa-65 public key")]
-fn ml_dsa_65_account_refuses_a_truncated_key() {
-    let c = setup(10);
-    let _ = c.ml_dsa_65_account(ML_DSA_65_KEY[..ML_DSA_65_KEY.len() - 4].to_string());
+    let _ = c.ml_dsa_65_account(key());
 }
 
 #[test]
@@ -550,44 +541,43 @@ fn admin_changes_are_logged() {
 
 #[test]
 fn implicit_ml_dsa_65_account_with_its_key() {
-    for key in [ML_DSA_65_KEY, ML_DSA_65_HANDLE] {
-        let mut c = setup(10);
-        let _ =
-            c.create_implicit_account(ML_DSA_65_ACCOUNT.parse().unwrap(), Some(key.to_string()));
-        assert_eq!(
-            get_logs(),
-            vec![format!(
-                r#"EVENT_JSON:{{"standard":"account_sponsor","version":"1.0.0","event":"account_requested","data":[{{"kind":"universal","account_id":"{ML_DSA_65_ACCOUNT}"}}]}}"#
-            )]
-        );
-    }
+    let mut c = setup(10);
+    let _ = c.create_implicit_account(ML_DSA_65_ACCOUNT.parse().unwrap(), Some(ml_dsa_65_handle()));
+    assert_eq!(
+        get_logs(),
+        vec![format!(
+            r#"EVENT_JSON:{{"standard":"account_sponsor","version":"1.0.0","event":"account_requested","data":[{{"kind":"universal","account_id":"{ML_DSA_65_ACCOUNT}"}}]}}"#
+        )]
+    );
 }
 
 #[test]
 #[should_panic(expected = "is not the ML-DSA-65 implicit account of this key")]
 fn implicit_ml_dsa_65_account_must_match_the_key() {
     let mut c = setup(10);
-    let other = c.ml_dsa_65_account("ml-dsa-65-hash:11111111111111111111111111111111".to_string());
-    let _ = c.create_implicit_account(other.account_id, Some(ML_DSA_65_HANDLE.to_string()));
+    let other: PublicKeyHandle = "ml-dsa-65-hash:11111111111111111111111111111111"
+        .parse()
+        .unwrap();
+    let other_id = universal(UniversalStateInitV1::default().with_access_key(other))
+        .try_derive_account_id()
+        .unwrap();
+    let _ = c.create_implicit_account(other_id, Some(ml_dsa_65_handle()));
 }
 
 #[test]
 #[should_panic(expected = "is not the ML-DSA-65 implicit account of this key")]
 fn implicit_key_cannot_turn_a_hex_id_into_another_account() {
     let mut c = setup(10);
-    let _ = c.create_implicit_account(
-        "11".repeat(32).parse().unwrap(),
-        Some(ML_DSA_65_HANDLE.to_string()),
-    );
+    let _ = c.create_implicit_account("11".repeat(32).parse().unwrap(), Some(ml_dsa_65_handle()));
 }
 
 #[test]
-#[should_panic(expected = "Expected an ml-dsa-65 public key or ml-dsa-65-hash handle")]
+#[should_panic(expected = "Expected an ml-dsa-65 public key")]
 fn implicit_public_key_must_be_ml_dsa_65() {
     let mut c = setup(10);
     let _ = c.create_implicit_account(
         "11".repeat(32).parse().unwrap(),
-        Some(ED25519_KEY.to_string()),
+        Some(ED25519_KEY.parse().unwrap()),
     );
 }
 
@@ -603,8 +593,5 @@ fn implicit_0u_account_needs_its_key() {
 fn implicit_ml_dsa_65_counts_against_the_rate_limit() {
     let mut c = setup(1);
     let _ = c.create_implicit_account("11".repeat(32).parse().unwrap(), None);
-    let _ = c.create_implicit_account(
-        ML_DSA_65_ACCOUNT.parse().unwrap(),
-        Some(ML_DSA_65_HANDLE.to_string()),
-    );
+    let _ = c.create_implicit_account(ML_DSA_65_ACCOUNT.parse().unwrap(), Some(ml_dsa_65_handle()));
 }

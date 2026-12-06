@@ -523,16 +523,24 @@ async fn ml_dsa_65_implicit_accounts() -> anyhow::Result<()> {
     let view = env.worker.view_account(&account).await?;
     assert_eq!(view.balance, NearToken::from_yoctonear(0));
 
-    // Again (an existing account), with the full key (about 65 TGas: decoding
-    // its base58 is the cost): succeeds and changes nothing.
+    // Again (an existing account): succeeds and changes nothing.
+    let result = env
+        .call(
+            "create_implicit_account",
+            json!({ "account_id": account, "public_key": ML_DSA_65_HANDLE }),
+        )
+        .await?;
+    assert!(result.is_success(), "{:?}", result.into_result());
+    assert_eq!(access_keys(&env, &account).await?, vec![ML_DSA_65_HANDLE]);
+
+    // The full key is not a handle (ml_dsa_65_account converts it).
     let result = env
         .call(
             "create_implicit_account",
             json!({ "account_id": account, "public_key": ML_DSA_65_KEY }),
         )
         .await?;
-    assert!(result.is_success(), "{:?}", result.into_result());
-    assert_eq!(access_keys(&env, &account).await?, vec![ML_DSA_65_HANDLE]);
+    assert_failure(&result, "a full ml-dsa-65 public key is not a handle");
 
     // Other key-only universal accounts are refused.
     let (pk, _) = random_ed25519();

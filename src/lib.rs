@@ -198,30 +198,30 @@ impl Contract {
     /// account by sending it 0 NEAR. The account is controlled by the key
     /// (or Ethereum address) its id is derived from.
     ///
-    /// With `public_key` (an `ml-dsa-65:` key or its `ml-dsa-65-hash:`
-    /// handle), creates that key's ML-DSA-65 implicit account instead: the
-    /// NEP-655 universal account whose only access key it is. `account_id`
-    /// must be its `0u…` id (see [`Contract::ml_dsa_65_account`]). This keeps
-    /// the public key's method list unchanged for post-quantum accounts.
+    /// With `public_key`, an ML-DSA-65 key's `ml-dsa-65-hash:` handle,
+    /// creates that key's ML-DSA-65 implicit account instead: the NEP-655
+    /// universal account whose only access key it is. `account_id` must be
+    /// its `0u…` id (see [`Contract::ml_dsa_65_account`]). This keeps the
+    /// public key's method list unchanged for post-quantum accounts.
     pub fn create_implicit_account(
         &mut self,
         account_id: AccountId,
-        public_key: Option<String>,
+        public_key: Option<PublicKeyHandle>,
     ) -> Promise {
         require_own_key();
-        if let Some(public_key) = public_key {
-            let account = self.ml_dsa_65_account(public_key);
+        if let Some(handle) = public_key {
+            let state_init = ml_dsa_65_state_init(handle);
+            let expected = universal_account_id(&state_init);
             require!(
-                account.account_id == account_id,
+                expected == account_id,
                 format!(
-                    "{account_id} is not the ML-DSA-65 implicit account of this key ({})",
-                    account.account_id
+                    "{account_id} is not the ML-DSA-65 implicit account of this key ({expected})"
                 )
             );
             self.take_account();
             emit("account_requested", "universal", &account_id);
             return Promise::new(account_id)
-                .universal_state_init(account.state_init, NearToken::from_yoctonear(0));
+                .universal_state_init(state_init, NearToken::from_yoctonear(0));
         }
         require!(
             !account_id.as_str().starts_with("0u"),
@@ -324,19 +324,17 @@ impl Contract {
 
     // ─── Views ──────────────────────────────────────────────────────────────
 
-    /// The ML-DSA-65 implicit account of `public_key`: a full `ml-dsa-65:`
-    /// key (1952 bytes) or its `ml-dsa-65-hash:` handle. Returns the `0u…` id,
-    /// the access key as the chain shows it, and the state init to pass to
-    /// [`Contract::create_universal_account`].
-    pub fn ml_dsa_65_account(&self, public_key: String) -> MlDsa65Account {
-        let access_key = parse_ml_dsa_65_handle(&public_key);
-        let state_init = UniversalStateInit::V1(
-            UniversalStateInitV1::default().with_access_key(access_key.clone()),
-        );
+    /// The ML-DSA-65 implicit account of a full `ml-dsa-65:` public key: its
+    /// `0u…` id, its access key as the chain shows it (`ml-dsa-65-hash:`, what
+    /// [`Contract::create_implicit_account`] takes), and the state init to
+    /// pass to [`Contract::create_universal_account`].
+    pub fn ml_dsa_65_account(&self, public_key: PublicKey) -> MlDsa65Account {
+        let access_key = PublicKeyHandle::from(&public_key);
+        let state_init = ml_dsa_65_state_init(access_key.clone());
         MlDsa65Account {
-            account_id: state_init.derive_account_id(),
+            account_id: universal_account_id(&state_init),
             access_key,
-            state_init: state_init.to_raw(),
+            state_init,
         }
     }
 
@@ -459,19 +457,32 @@ impl Contract {
     }
 }
 
-/// Validates (canonical encoding included) and decodes a universal state
-/// init; returns its `0u…` account id.
+/// The `0u…` account id of a universal state init, from the host, which also
+/// checks that the bytes are its canonical encoding.
+fn universal_account_id(state_init: &RawStateInit) -> AccountId {
+    env::universal_state_init_to_account_id(state_init)
+        .unwrap_or_else(|e| env::panic_str(&format!("Invalid universal state init: {e:?}")))
+}
+
+/// Validates and decodes a universal state init; returns its `0u…` account id.
 fn decode_universal(state_init: &RawStateInit) -> (AccountId, UniversalStateInit) {
-    let account_id = state_init
-        .try_derive_account_id()
-        .unwrap_or_else(|e| env::panic_str(&format!("Invalid universal state init: {e:?}")));
+    let account_id = universal_account_id(state_init);
     let decoded = UniversalStateInit::try_from(state_init)
         .unwrap_or_else(|_| env::panic_str("Invalid universal state init"));
     (account_id, decoded)
 }
 
-/// No code, no data, and exactly one access key, an ML-DSA-65 handle: the
-/// universal account NEP-655 derives from a single ML-DSA-65 key.
+/// The state init of an ML-DSA-65 implicit account: no code, no data, and
+/// the key's handle as its only access key.
+fn ml_dsa_65_state_init(handle: PublicKeyHandle) -> RawStateInit {
+    require!(
+        matches!(handle, PublicKeyHandle::MLDSA65Hash(_)),
+        "Expected an ml-dsa-65 public key"
+    );
+    UniversalStateInit::from(UniversalStateInitV1::default().with_access_key(handle)).to_raw()
+}
+
+/// Whether a universal state init is an ML-DSA-65 implicit account's.
 fn is_ml_dsa_65_implicit(state_init: &UniversalStateInit) -> bool {
     let keys = state_init.access_keys();
     state_init.code().is_none()
@@ -480,25 +491,6 @@ fn is_ml_dsa_65_implicit(state_init: &UniversalStateInit) -> bool {
         && keys
             .iter()
             .all(|key| matches!(key, PublicKeyHandle::MLDSA65Hash(_)))
-}
-
-/// An `ml-dsa-65:` public key (hashed into its handle) or an
-/// `ml-dsa-65-hash:` handle; any other key type is refused.
-fn parse_ml_dsa_65_handle(text: &str) -> PublicKeyHandle {
-    let handle = if text.starts_with("ml-dsa-65:") {
-        let key: PublicKey = text
-            .parse()
-            .unwrap_or_else(|_| env::panic_str("Invalid ml-dsa-65 public key"));
-        PublicKeyHandle::from(&key)
-    } else {
-        text.parse()
-            .unwrap_or_else(|_| env::panic_str("Invalid ml-dsa-65-hash public key handle"))
-    };
-    require!(
-        matches!(handle, PublicKeyHandle::MLDSA65Hash(_)),
-        "Expected an ml-dsa-65 public key or ml-dsa-65-hash handle"
-    );
-    handle
 }
 
 fn is_lower_hex(s: &str) -> bool {

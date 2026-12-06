@@ -13,7 +13,7 @@ listed below, and all of it is bounded.
 | --- | --- | --- |
 | `create_named_account(account_id, public_key)` | `<name>.near` with `public_key` as full-access key | calls `near.create_account({ new_account_id, new_public_key })` with no deposit (as in [this mainnet tx](https://nearblocks.io/txns/APy8xaF1LM5pbZD3ny6takYwMCDnPCs3BGzvhXwjrkwm)) |
 | `create_implicit_account(account_id)` | NEAR-implicit (64 hex) or ETH-implicit (`0x` + 40 hex) | `Transfer` of 0 NEAR |
-| `create_implicit_account(account_id, public_key)` | ML-DSA-65 implicit account `0u…` of an `ml-dsa-65:` key or `ml-dsa-65-hash:` handle | `UniversalStateInit` action with the key as its only access key, no deposit |
+| `create_implicit_account(account_id, public_key)` | ML-DSA-65 implicit account `0u…` of an `ml-dsa-65-hash:` key handle | `UniversalStateInit` action with the key as its only access key, no deposit |
 | `create_deterministic_account(state_init)` | NEP-616 deterministic account `0s…` | `DeterministicStateInit` action, no deposit |
 | `create_universal_account(state_init)` | NEP-655 universal account `0u…` | `UniversalStateInit` action with the given bytes, no deposit |
 
@@ -32,13 +32,15 @@ account_id = "0u" + crockford_base32_lowercase(SHA3-256(state_init))        # 54
 ```
 
 The access key shows up on-chain as `ml-dsa-65-hash:<base58(handle)>`. The
-view `ml_dsa_65_account({"public_key": "ml-dsa-65:…" | "ml-dsa-65-hash:…"})`
-returns `{account_id, access_key, state_init}`.
+view `ml_dsa_65_account({"public_key": "ml-dsa-65:…"})` returns
+`{account_id, access_key, state_init}` for a full key; `access_key` is the
+handle.
 
-`create_implicit_account` with `public_key` creates it: `account_id` must be
-that key's `0u…` id. Pass the `ml-dsa-65-hash:` handle: the call then burns
-about 10 TGas, while the full `ml-dsa-65:` key costs about 65 TGas (decoding
-its 2,600 base58 characters), so attach 100 TGas for that form. This goes through the method the public key already
+`create_implicit_account` with `public_key`, the key's `ml-dsa-65-hash:`
+handle, creates it: `account_id` must be that key's `0u…` id (the contract
+derives it with the `universal_state_init_to_account_id` host function). It
+burns about 10 TGas. The full 1952-byte key is refused there: decoding its
+2,600 base58 characters alone would cost about 65 TGas. This goes through the method the public key already
 allows, so post-quantum accounts need no change to its method list.
 `create_universal_account` with the same state init does the same. An account
 that already received a deposit at its `0u…` id (and so exists without keys)
